@@ -861,6 +861,14 @@
 .laka-scope .laka-sub-table td.lv-warn { color: var(--l-warn); font-weight: 600; }
 .laka-scope .laka-sub-table td.lv-crit, .laka-scope .laka-sub-table td.lv-down { color: var(--l-crit); font-weight: 600; }
 .laka-scope .laka-sub-table tbody tr[data-action], .laka-scope .laka-sub-table tbody tr[data-modal] { cursor: pointer; }
+/* Filtro por potencia de las ONT o clientes: rangos con su cantidad y un rango libre en dBm. */
+.laka-scope .laka-power-filter { padding: 8px 10px; border: 1px solid var(--l-border); border-radius: 6px; background: var(--l-surface); }
+.laka-scope .laka-power-filter .laka-power-input { width: 84px; padding: 0 6px; }
+.laka-scope .laka-power-filter select.laka-input { padding: 0 6px; }
+.laka-scope .laka-power-filter .laka-count { color: var(--l-text-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.laka-scope .laka-power-filter [data-value="warn"].active { border-color: var(--l-warn); color: var(--l-warn); background: transparent; }
+.laka-scope .laka-power-filter [data-value="crit"].active { border-color: var(--l-crit); color: var(--l-crit); background: transparent; }
+.laka-scope .laka-power-filter [data-value="ok"].active { border-color: var(--l-ok); color: var(--l-ok); background: transparent; }
 .laka-scope .laka-sub-table tbody tr[data-action]:hover, .laka-scope .laka-sub-table tbody tr[data-modal]:hover { background: var(--l-accent-soft); }
 .laka-scope .laka-subscriber-list .laka-table-wrap { max-height: 560px; overflow: auto; }
 .laka-scope .laka-sub-chart { height: 220px; }

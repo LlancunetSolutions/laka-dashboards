@@ -665,6 +665,18 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				panel.dataset.filter = el.dataset.value;
 				this._lkRenderSubscribers(el.closest('.laka-sw'));
 			},
+			'power-band': el => {
+				const panel = el.closest('.laka-tab-panel');
+				for (const button of panel.querySelectorAll('[data-action="power-band"]')) button.classList.toggle('active', button === el);
+				this._lkRenderSubscribers(el.closest('.laka-sw'));
+			},
+			'power-clear': el => {
+				const panel = el.closest('.laka-tab-panel');
+				for (const input of panel.querySelectorAll('.laka-power-input')) input.value = '';
+				for (const button of panel.querySelectorAll('[data-action="power-band"]')) button.classList.toggle('active', button.dataset.value === 'any');
+				this._lkRenderSubscribers(el.closest('.laka-sw'));
+			},
+			'export-subscribers': el => this._lkExportSubscribers(el.closest('.laka-sw')),
 			'open-sensor': el => this._lkOpenSensorModal(el.closest('.laka-sw').dataset.hostid, el.dataset.itemid),
 			'export-csv': el => this._lkExportCsv(el.closest('.laka-tab-panel')),
 			'topology-endpoints': el => {
@@ -761,7 +773,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		const kind = event.target.dataset?.input;
 		if (kind === 'device-search') this._lkFilterDevices();
 		else if (kind === 'interface-search') this._lkApplyTableFilters(event.target.closest('.laka-tab-panel'));
-		else if (kind === 'subscriber-search') this._lkRenderSubscribers(event.target.closest('.laka-sw'));
+		else if (kind === 'subscriber-search' || kind?.startsWith('power-')) this._lkRenderSubscribers(event.target.closest('.laka-sw'));
 		else if (kind === 'topology-search') this._lkSearchTopology(event.target.closest('.laka-topology'), false);
 		else if (kind === 'fleet-search') {
 			this._lkFleetState().query = event.target.value;
@@ -2075,22 +2087,41 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		// Filtro y búsqueda por equipo en la instancia: el detalle del equipo se recarga y llega con los valores iniciales.
 		this._lkSubState ??= new Map();
 		const saved = this._lkSubState.get(hostid);
+		const powerBar = panel.querySelector('.laka-power-filter');
+		const field = name => powerBar?.querySelector(`[data-input="${name}"]`);
 		if (!panel._lkStateApplied && saved) {
 			panel.dataset.filter = saved.filter;
 			for (const button of panel.querySelectorAll('[data-action="subscriber-filter"]')) button.classList.toggle('active', button.dataset.value === saved.filter);
 			if (search) search.value = saved.query;
+			for (const button of panel.querySelectorAll('[data-action="power-band"]')) button.classList.toggle('active', button.dataset.value === (saved.band || 'any'));
+			if (field('power-source')) field('power-source').value = saved.source || 'rx';
+			if (field('power-min')) field('power-min').value = saved.min || '';
+			if (field('power-max')) field('power-max').value = saved.max || '';
 		}
 		panel._lkStateApplied = true;
-		this._lkSubState.set(hostid, {filter: panel.dataset.filter || 'all', query: search?.value || ''});
+		const power = this._lkPowerFilter(panel);
+		this._lkSubState.set(hostid, {filter: panel.dataset.filter || 'all', query: search?.value || '', band: power.band,
+			source: field('power-source')?.value || 'rx', min: field('power-min')?.value || '', max: field('power-max')?.value || ''});
 		const all = this._lkSubscribers(hostid);
 		const filter = panel.dataset.filter || 'all';
 		const query = (search?.value || '').trim().toLocaleLowerCase();
 		const low = s => s.level === 'warn' || s.level === 'crit';
-		const list = all.filter(s => (filter === 'all' || filter === 'offline' && s.status !== 'online' || filter === 'low' && low(s)
+		// Cantidad por rango de potencia sobre los abonados que dejan pasar los otros filtros.
+		const base = all.filter(s => (filter === 'all' || filter === 'offline' && s.status !== 'online' || filter === 'low' && low(s)
 				|| filter === 'problem' && (s.status !== 'online' || low(s)))
 			&& (!query || `${s.name} ${s.port_name} ${s.id} ${s.ip || ''}`.toLocaleLowerCase().includes(query)));
+		for (const button of powerBar?.querySelectorAll('[data-action="power-band"]') || []) {
+			const band = button.dataset.value;
+			const count = base.filter(s => power.inBand(s, band) && power.inRange(s)).length;
+			let badge = button.querySelector('.laka-count');
+			if (!badge) { badge = document.createElement('span'); badge.className = 'laka-count'; button.append(badge); }
+			badge.textContent = ` ${count}`;
+		}
+		const list = base.filter(s => power.match(s));
+		if (power.active) list.sort((a, b) => (power.value(a) ?? Infinity) - (power.value(b) ?? Infinity));
 		const online = all.filter(s => s.status === 'online').length;
-		const summary = `<div class="laka-muted">${esc(this._lkT('%1$s of %2$s online', online, all.length))}</div>`;
+		const summary = `<div class="laka-muted">${esc(this._lkT('%1$s of %2$s online', online, all.length))}${power.active
+			? ` · ${esc(this._lkT('%1$s of %2$s match the power filter', list.length, base.length))}` : ''}</div>`;
 		if (!list.length) {
 			target.innerHTML = `${summary}<div class="laka-empty-inline">${esc(this._lkT('No subscribers match the filter.'))}</div>`;
 			return;
@@ -2135,6 +2166,73 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		const more = list.length > limit ? `<div class="laka-muted">${esc(this._lkT('Showing the first %1$s of %2$s', limit, list.length))}</div>` : '';
 		target.innerHTML = `${summary}<div class="laka-table-wrap"><table class="laka-detail-table laka-sub-table"><thead><tr>${head}</tr></thead>
 			<tbody>${rows}</tbody></table></div>${more}`;
+	}
+
+	/**
+	 * Filtro por potencia del panel de abonados: rango según los umbrales (bueno, bajo, crítico, sin lectura) y rango
+	 * libre en dBm, en cualquier orden. ONT: Rx en la ONT o Rx en la OLT; radios y clientes inalámbricos: la señal.
+	 */
+	_lkPowerFilter(panel) {
+		const bar = panel?.querySelector('.laka-power-filter');
+		const warning = Number(bar?.dataset?.warning ?? -25), critical = Number(bar?.dataset?.critical ?? -27);
+		const source = bar?.querySelector?.('[data-input="power-source"]')?.value || 'rx';
+		const band = bar?.querySelector?.('[data-action="power-band"].active')?.dataset?.value || 'any';
+		const read = name => {
+			const raw = bar?.querySelector?.(`[data-input="${name}"]`)?.value ?? '';
+			return raw === '' || !isFinite(Number(raw)) ? null : Number(raw);
+		};
+		const a = read('power-min'), b = read('power-max');
+		const lo = a === null || b === null ? (a ?? b ?? null) : Math.min(a, b);
+		const hi = a === null || b === null ? null : Math.max(a, b);
+		const value = s => {
+			const raw = s.kind === 'ont' ? s[source] : s.signal;
+			return raw === null || raw === undefined || raw === '' || !isFinite(Number(raw)) ? null : Number(raw);
+		};
+		const inBand = (s, which) => {
+			const v = value(s);
+			return which === 'any' || which === 'none' && v === null || v !== null && (which === 'ok' && v > warning
+				|| which === 'warn' && v <= warning && v > critical || which === 'crit' && v <= critical);
+		};
+		// Con un solo valor: hasta ese valor o peor (la potencia más baja es la que interesa revisar).
+		const inRange = s => {
+			if (lo === null) return true;
+			const v = value(s);
+			return v !== null && (hi === null ? v <= lo : v >= lo && v <= hi);
+		};
+		return {band, source, value, inBand, inRange, active: band !== 'any' || lo !== null || source !== 'rx',
+			match: s => inBand(s, band) && inRange(s)};
+	}
+
+	/** CSV de los abonados que cumplen los filtros (todos, no solo las filas dibujadas). */
+	_lkExportSubscribers(root) {
+		const panel = root?.querySelector('.laka-tab-panel[data-tab="subscribers"]');
+		if (!panel) return;
+		const hostid = root.dataset.hostid;
+		const search = panel.querySelector('[data-input="subscriber-search"]');
+		const filter = panel.dataset.filter || 'all';
+		const query = (search?.value || '').trim().toLocaleLowerCase();
+		const power = this._lkPowerFilter(panel);
+		const low = s => s.level === 'warn' || s.level === 'crit';
+		const list = this._lkSubscribers(hostid).filter(s => (filter === 'all' || filter === 'offline' && s.status !== 'online'
+				|| filter === 'low' && low(s) || filter === 'problem' && (s.status !== 'online' || low(s)))
+			&& (!query || `${s.name} ${s.port_name} ${s.id} ${s.ip || ''}`.toLocaleLowerCase().includes(query)) && power.match(s));
+		if (power.active) list.sort((a, b) => (power.value(a) ?? Infinity) - (power.value(b) ?? Infinity));
+		const ont = list[0]?.kind === 'ont';
+		const quote = value => `"${String(value ?? '').replace(/\s+/g, ' ').trim().replace(/"/g, '""')}"`;
+		const decimal = value => value === null || value === undefined || value === '' ? '' : String(Number(value).toFixed(2)).replace('.', ',');
+		const head = ont ? [this._lkT('Client'), this._lkT('Port'), this._lkT('Status'), this._lkT('ONT Rx (dBm)'), this._lkT('OLT Rx (dBm)'),
+			this._lkT('Distance'), 'ID'] : [this._lkT('Client'), this._lkT('Port'), this._lkT('Status'), this._lkT('Signal (dBm)'), 'IP', 'ID'];
+		const lines = [head.map(quote).join(';'), ...list.map(s => (ont
+			? [s.name, s.port_name, s.status, decimal(s.rx), decimal(s.olt_rx), s.distance ?? '', s.id]
+			: [s.name, s.port_name, s.status, decimal(s.signal), s.ip || '', s.id]).map(quote).join(';'))];
+		const name = (this._lkDevice(hostid)?.name || 'equipo').replace(/[^\w.-]+/g, '_');
+		const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(blob);
+		link.download = `${name}-${ont ? 'ont' : 'clientes'}.csv`;
+		document.body.append(link);
+		link.click();
+		setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
 	}
 
 	/** Ficha de un abonado: datos actuales y gráficas de potencia óptica (o señal) y de tráfico. */
