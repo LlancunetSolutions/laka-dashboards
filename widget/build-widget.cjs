@@ -7,17 +7,23 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const {execFileSync} = require('node:child_process');
 const {build} = require('./fake-zabbix.cjs');
 
-for (const name of ['PHP_BIN', 'ZABBIX_UI', 'WIDGET_DIR']) if (!process.env[name]) throw new Error(`Falta ${name}`);
-const now = Math.floor(Date.now() / 1000);
-const fake = build(now);
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'widget-demo-'));
-const input = path.join(tmp, 'fake.json'), output = path.join(tmp, 'render.json');
-fs.writeFileSync(input, JSON.stringify(fake));
-const ext = path.join(path.dirname(process.env.PHP_BIN), 'ext');
-process.stdout.write(execFileSync(process.env.PHP_BIN, ['-d', 'memory_limit=1G', '-d', `extension_dir=${ext}`, '-d', 'extension=mbstring',
-  path.join(__dirname, 'render.php'), process.env.ZABBIX_UI, process.env.WIDGET_DIR, input, output], {encoding: 'utf8'}));
-const rendered = JSON.parse(fs.readFileSync(output, 'utf8'));
-fs.rmSync(tmp, {recursive: true, force: true});
+const now = Math.floor(Date.now()/1000);
+let fake, rendered;
+if(process.env.DEMO_FAKE_JSON && process.env.DEMO_RENDER_JSON){
+ fake=JSON.parse(fs.readFileSync(process.env.DEMO_FAKE_JSON,'utf8'));
+ rendered=JSON.parse(fs.readFileSync(process.env.DEMO_RENDER_JSON,'utf8'));
+}else{
+ for(const name of ['PHP_BIN','ZABBIX_UI','WIDGET_DIR'])if(!process.env[name])throw Error('Missing '+name);
+ fake=build(now);
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'widget-demo-'));
+ const input=path.join(tmp,'fake.json'),output=path.join(tmp,'render.json');
+ fs.writeFileSync(input,JSON.stringify(fake));
+ const ext=path.join(path.dirname(process.env.PHP_BIN),'ext');
+ process.stdout.write(execFileSync(process.env.PHP_BIN,['-d','memory_limit=1G','-d','extension_dir='+ext,'-d','extension=mbstring',path.join(__dirname,'render.php'),process.env.ZABBIX_UI,process.env.WIDGET_DIR,input,output],{encoding:'utf8'}));
+ rendered=JSON.parse(fs.readFileSync(output,'utf8'));
+ // Remove only the temporary directory created by mkdtempSync in this branch.
+ fs.rmSync(tmp,{recursive:true,force:true});
+}
 
 // Ítems numéricos que el widget puede graficar: [último valor, unidades, tipo, hostid].
 const items = {};

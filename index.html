@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LAKA Dashboards · Llancunet Solutions</title>
+<meta name="laka-version" content="0.43.0">
 <meta name="description" content="Consola de OLT y radioenlaces dentro de Zabbix con el widget Network, con datos ficticios.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="vendor/laka-network/widget.css">
+<link rel="stylesheet" href="vendor/laka-network/widget.css?v=0.43.0">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f5f5,#111217);--panel:light-dark(#ffffff,#181b1f);--line:light-dark(#dcdee2,#2c3235);--ink:light-dark(#24292e,#d8d9da);--mute:light-dark(#6e7178,#8e8e9a);--brand:light-dark(#1f60c4,#5794f2);--top:light-dark(#ffffff,#0b0c0e)}
 *{box-sizing:border-box;min-width:0}
@@ -39,6 +40,8 @@ h1{font-size:20px;margin:0 0 4px}
     <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 20V9l6-5 6 5v11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 13a4 4 0 0 1 6 0M7 10.5a7 7 0 0 1 10 0" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round"/></svg>Llancunet Solutions <small>LAKA Dashboards · Zabbix</small></div>
     <nav class="tabs" role="tablist" aria-label="Tableros">
       <button type="button" role="tab" data-widget="olt" aria-selected="true">OLT</button>
+      <button type="button" role="tab" data-widget="sector" aria-selected="false">Sectoriales</button>
+      <button type="button" role="tab" data-widget="mikrotik" aria-selected="false">MikroTik</button>
       <button type="button" role="tab" data-widget="radio" aria-selected="false">Radioenlaces</button>
     </nav>
     <a class="back" href="https://llancunetsolutions.github.io/grafana-zabbix/">← Tableros de Grafana</a>
@@ -48,11 +51,13 @@ h1{font-size:20px;margin:0 0 4px}
   <h1 id="title">OLT dentro de Zabbix</h1>
   <p class="lead" id="lead"></p>
   <p class="credit">Widget <strong>Network</strong> de <strong>LAKA Soluciones Tecnológicas</strong> (autor: Willian Tola), licencia
-    <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">GPLv3</a>, adaptado por Llancunet Solutions para sus OLT y radioenlaces.
+    <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">GPLv3</a>, adaptado por Llancunet Solutions para OLTs, MikroTik, sectoriales y radioenlaces.
     Su JavaScript y su CSS son los del widget, con un filtro de ONT por potencia agregado por Llancunet Solutions (<a href="https://github.com/LlancunetSolutions/laka-dashboards/tree/main/vendor/laka-network" rel="noopener">código y licencia</a>); el HTML lo generó el propio
     widget a partir de datos inventados. Las gráficas usan historial ficticio generado en tu navegador.</p>
   <section class="dashboard-widget widget" id="w-olt"><div class="dashboard-widget-head">Dashboard «Red de acceso» · OLT</div><div class="dashboard-grid-widget-contents"></div></section>
   <section class="dashboard-widget widget" id="w-radio" hidden><div class="dashboard-widget-head">Dashboard «Red de acceso» · Radioenlaces</div><div class="dashboard-grid-widget-contents"></div></section>
+  <section class="dashboard-widget widget" id="w-sector" hidden><div class="dashboard-widget-head">Dashboard · Sectoriales</div><div class="dashboard-grid-widget-contents"></div></section>
+  <section class="dashboard-widget widget" id="w-mikrotik" hidden><div class="dashboard-widget-head">Dashboard · MikroTik</div><div class="dashboard-grid-widget-contents"></div></section>
   <p class="foot"><strong>Llancunet Solutions</strong> · <a href="https://github.com/LlancunetSolutions" rel="noopener">github.com/LlancunetSolutions</a><br>
     Demostración con datos ficticios: ningún equipo real está conectado a esta página. Las acciones que en Zabbix guardan
     cambios (por ejemplo, editar la topología) no están disponibles aquí.</p>
@@ -66,14 +71,16 @@ h1{font-size:20px;margin:0 0 4px}
   media.addEventListener?.('change', apply);
 })();
 </script>
-<script src="widget/demo-data.js"></script>
-<script src="widget/runtime.js"></script>
-<script src="vendor/laka-network/class.widget.js"></script>
+<script src="widget/demo-data.js?v=0.43.0"></script>
+<script src="widget/runtime.js?v=0.43.0"></script>
+<script src="vendor/laka-network/class.widget.js?v=0.43.0"></script>
 <script>
 // Las clases declaradas en otro script son globales pero no propiedades de window.
 window.CWidgetLakaNetworkSwitch = CWidgetLakaNetworkSwitch;
 (function () {
   const TEXT = {
+    sector: ['Sectoriales dentro de Zabbix','Acceso multipunto: clientes asociados, señal, SNR, airtime, tráfico y salud del AP. Abre un sector para ver el resumen y filtrar sus clientes. Todos los datos son ficticios.'],
+    mikrotik: ['MikroTik dentro de Zabbix','Resumen actualizado de routers con tráfico, ópticas, contadores FCS y sesiones BGP con nombre. Abre un equipo para recorrer sus pestañas. Todos los datos son ficticios.'],
     olt: ['OLT dentro de Zabbix', 'Tres OLT Huawei con sus puertos GPON, el estado y la señal de cada ONT, las causas de caída y el tráfico. La OLT Centro tiene una falla activa: un ramal del PON GPON 0/7/9 sin señal (9 ONT). Abre un equipo, un puerto PON o una ONT para ver el detalle y sus gráficas.'],
     radio: ['Radioenlaces dentro de Zabbix', 'Los tres enlaces troncales (dos Wave Long-Range y un airFiber 5XHD) con señal local y remota, SNR o nivel frente al ideal, capacidad, modulación, distancia y tráfico. Elige un enlace para ver el AP y la STA y sus gráficas.']
   };
@@ -87,7 +94,7 @@ window.CWidgetLakaNetworkSwitch = CWidgetLakaNetworkSwitch;
     try { history.replaceState(null, '', '#' + id); } catch (e) {}
   };
   for (const tab of document.querySelectorAll('[data-widget]')) tab.addEventListener('click', () => show(tab.dataset.widget));
-  show(location.hash === '#radio' ? 'radio' : 'olt');
+  show(Object.hasOwn(TEXT,location.hash.slice(1)) ? location.hash.slice(1) : 'olt');
 })();
 </script>
 </body>

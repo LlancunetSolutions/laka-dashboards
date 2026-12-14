@@ -266,6 +266,7 @@
 .laka-scope .laka-tab:hover { color: var(--l-text); }
 .laka-scope .laka-tab.active { border-bottom-color: var(--l-accent); color: var(--l-accent); }
 .laka-scope .laka-tab-panel { display: none; }
+.laka-scope .laka-tab-panel.active { display: block; }
 .laka-scope .laka-sw[data-active-tab="summary"] .laka-tab-panel[data-tab="summary"], .laka-scope .laka-sw[data-active-tab="interfaces"] .laka-tab-panel[data-tab="interfaces"], .laka-scope .laka-sw[data-active-tab="topology"] .laka-tab-panel[data-tab="topology"], .laka-scope .laka-sw[data-active-tab="consumption"] .laka-tab-panel[data-tab="consumption"], .laka-scope .laka-sw[data-active-tab="hardware"] .laka-tab-panel[data-tab="hardware"], .laka-scope .laka-sw[data-active-tab="subscribers"] .laka-tab-panel[data-tab="subscribers"] { display: block; }
 
 /* ------------------------------------------------------------------ franja de KPI */
@@ -288,6 +289,70 @@
 .laka-scope .laka-kpi.warn .laka-big { color: var(--l-warn); }
 .laka-scope .laka-kpi.critical .laka-big, .laka-scope .laka-kpi.high .laka-big { color: var(--l-crit); }
 .laka-scope .laka-kpi-sub { overflow: hidden; color: var(--l-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* MikroTik overview: measured system KPIs, interface history, attention and native front panel. */
+.laka-scope .laka-mikrotik { container-type: inline-size; --lc-in: var(--l-accent); --lc-out: var(--l-ok); }
+.laka-scope .laka-mikrotik .laka-head-name { font-size: 23px; letter-spacing: -.4px; }
+.laka-scope .laka-mt-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.laka-scope .laka-mt-kpis .laka-kpi { border-left-width: 1px; border-radius: 8px; padding: 15px; }
+.laka-scope .laka-mt-kpis .laka-big { font-size: 27px; line-height: 1.35; letter-spacing: -.6px; }
+.laka-scope .laka-mt-kpis .laka-kpi-value { min-height: 42px; margin-top: 7px; }
+.laka-scope .laka-mt-hero { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(230px, 1fr); gap: 14px; margin-bottom: 14px; }
+.laka-scope .laka-mt-hero > .laka-card { margin-bottom: 0; min-width: 0; }
+.laka-scope .laka-mt-selector { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; }
+.laka-scope .laka-mt-port { max-width: 100%; min-width: 0; }
+.laka-scope .laka-mt-capacity { font-size: 11px; }
+.laka-scope .laka-mt-values { display: flex; flex-wrap: wrap; gap: 32px; padding: 15px 14px 2px; font-size: 11px; }
+.laka-scope .laka-mt-rate { font-size: 24px; font-weight: 600; letter-spacing: -.5px; margin-top: 4px; }
+.laka-scope .laka-mt-in { color: var(--l-accent); }
+.laka-scope .laka-mt-out { color: var(--l-ok); }
+.laka-scope .laka-mt-chart { height: 230px; }
+.laka-scope .laka-mt-attention .laka-attention { max-height: 225px; overflow-y: auto; }
+.laka-scope .laka-mt-attention .laka-attention-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 4px 8px; flex-shrink: 0; height: auto; min-height: 72px; align-content: start; }
+.laka-scope .laka-mt-attention .laka-attention-alias, .laka-scope .laka-mt-attention .laka-attention-reason { grid-column: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.laka-scope .laka-mt-status-grid { display: grid; gap: 12px; border-top: 1px solid var(--l-border); padding: 14px; margin-top: 10px; font-size: 12px; }
+.laka-scope .laka-mt-status-grid > div { display: flex; justify-content: space-between; gap: 10px; }
+.laka-scope .laka-mt-table { overflow-x: auto; padding: 0 12px 8px; }
+.laka-scope .laka-mt-table table { width: 100%; white-space: nowrap; }
+.laka-scope .laka-mt-table .laka-muted { font-size: 11px; }
+.laka-scope button.laka-mt-port-link { border: 0; background: none; color: var(--l-text); padding: 3px 0; font-weight: 600; cursor: pointer; }
+.laka-scope button.laka-mt-port-link:hover { color: var(--l-accent); }
+.laka-scope .laka-mt-state-up { color: var(--l-ok); }
+.laka-scope .laka-mt-state-down { color: var(--l-crit); }
+.laka-scope .laka-mt-state-unknown, .laka-scope .laka-mt-state-disabled { color: var(--l-muted); }
+.laka-scope .laka-mt-table .warn { color: var(--l-warn); }
+.laka-scope .laka-mt-table .high, .laka-scope .laka-mt-table .dark { color: var(--l-crit); }
+@container (max-width: 850px) { .laka-scope .laka-mt-hero { grid-template-columns: 1fr; } }
+@container (max-width: 600px) { .laka-scope .laka-mt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 850px) { .laka-scope .laka-mt-hero { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .laka-scope .laka-mt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.laka-scope .laka-olt { container-type:inline-size; --lc-in:var(--l-accent); --lc-out:var(--l-ok); }
+.laka-scope .laka-olt .laka-head-name { font-size:23px; }
+.laka-scope .laka-olt .laka-big { font-size:25px; }
+.laka-scope .laka-olt-priority-row { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; height:auto; min-height:58px; padding:14px; border:0; border-bottom:1px solid var(--l-border); background:none; color:var(--l-text); text-align:left; cursor:pointer; }
+.laka-scope .laka-olt-priority-row:hover { background:var(--l-hover); }
+.laka-scope .laka-olt-priority > .laka-btn { margin:12px 14px 0; }
+.laka-scope .laka-olt-pons { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:14px 0; }
+.laka-scope button.laka-olt-pon { height:auto; display:block; padding:15px; border:1px solid var(--l-border); border-radius:8px; background:var(--l-panel); color:var(--l-text); text-align:left; cursor:pointer; }
+.laka-scope button.laka-olt-pon:hover { border-color:var(--l-accent); background:var(--l-hover); }
+.laka-scope .laka-olt-pon .laka-muted { font-size:11px; margin-top:8px; }
+.laka-scope .laka-olt-pon-count { font-size:25px; font-weight:600; margin-top:17px; }
+.laka-scope .laka-olt-stack { display:flex; gap:2px; height:5px; background:var(--l-raised); border-radius:3px; overflow:hidden; margin:13px 0; }
+.laka-scope .laka-olt-stack .up { background:var(--l-ok); }
+.laka-scope .laka-olt-stack .down { background:var(--l-crit); }
+.laka-scope .laka-olt-stack .unknown { background:var(--l-off); }
+.laka-scope .laka-olt-bottom { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; }
+.laka-scope .laka-olt-health-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:14px; }
+.laka-scope button.laka-olt-power-row { display:grid; grid-template-columns:110px minmax(20px,1fr) 65px; align-items:center; gap:12px; height:auto; width:100%; padding:12px 14px; border:0; background:none; color:var(--l-text-2); font-size:12px; text-align:left; cursor:pointer; }
+.laka-scope button.laka-olt-power-row:hover { background:var(--l-hover); }
+.laka-scope .laka-olt-power-track { background:var(--l-raised); height:6px; border-radius:3px; overflow:hidden; }
+.laka-scope .laka-olt-power-track span { display:block; height:100%; background:var(--l-ok); }
+.laka-scope .laka-olt-power-track .warn { background:var(--l-warn); }
+.laka-scope .laka-olt-power-track .crit { background:var(--l-crit); }
+.laka-scope .laka-olt-power-track .none { background:var(--l-off); }
+.laka-scope button.laka-bgp-name-edit { margin-left:8px; padding:3px 7px; font-size:10px; }
+@container (max-width:850px) { .laka-scope .laka-olt-bottom { grid-template-columns:1fr; } }
+@media (max-width:850px) { .laka-scope .laka-olt-bottom { grid-template-columns:1fr; } }
 
 /* ------------------------------------------------------------------ frente del equipo */
 .laka-scope .laka-port-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--l-text-2); font-size: 11px; }
@@ -419,6 +484,17 @@
 .laka-scope .laka-legend-line.down::before { border-top: 3px dashed var(--l-crit); }
 .laka-scope .laka-legend-line.unknown::before { border-top: 2px dashed var(--l-off); }
 .laka-scope .laka-legend-line.endpoint::before { border-top: 1px solid var(--l-off); }
+.laka-scope .laka-legend-line.ptp::before { border-top-style: dashed; }
+.laka-scope .laka-legend-device { display: inline-flex; align-items: center; gap: 5px; }
+.laka-scope .laka-legend-title { font-weight: 700; }
+.laka-scope .laka-legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex-basis: 100%; }
+.laka-scope .laka-legend-line.selected::before { border-top-color: var(--l-accent); }
+.laka-scope .laka-legend-health::before, .laka-scope .laka-legend-severity::before {
+	content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; background: var(--sev, var(--l-ok));
+}
+.laka-scope .laka-legend-health.health-unavailable::before { background: var(--l-crit); }
+.laka-scope .laka-legend-health.health-maintenance::before { background: var(--l-info); }
+.laka-scope .laka-legend-health.health-unknown::before { background: var(--l-off); }
 .laka-scope .laka-legend-hint { margin-left: auto; }
 
 .laka-scope .lt-edge { fill: none; stroke: var(--l-ok); stroke-linecap: round; }
@@ -429,6 +505,19 @@
 .laka-scope .lt-edge.endpoint { stroke-width: 1.2px; opacity: .75; }
 .laka-scope .lt-edge.endpoint.down { opacity: .45; }
 .laka-scope .lt-edge.selected { stroke: var(--l-accent) !important; stroke-dasharray: none; }
+.laka-scope .lt-edge.selected.down, .laka-scope .lt-edge.selected.high { stroke: var(--l-crit) !important; }
+.laka-scope .lt-edge.selected.warn { stroke: var(--l-warn) !important; }
+.laka-scope .lt-edge.selected.unknown { stroke: var(--l-off) !important; stroke-dasharray: 4 4; }
+.laka-scope .lt-edge.lt-ptp { stroke-dasharray: 8 5; }
+.laka-scope .lt-edge.lt-ptp.down { stroke-dasharray: 7 5; animation: lt-ptp-alarm 2.4s ease-in-out infinite; }
+.laka-scope .lt-ptp-label { pointer-events: none; }
+.laka-scope .lt-ptp-label.warn .lt-port-bg { stroke: var(--l-warn); }
+.laka-scope .lt-ptp-label.down .lt-port-bg, .laka-scope .lt-ptp-label.high .lt-port-bg { stroke: var(--l-crit); }
+.laka-scope .lt-ptp-label.unknown .lt-port-bg { stroke-dasharray: 3 3; }
+.laka-scope .focusing .lt-ptp-label:not(.hl) { opacity: .16; }
+@keyframes lt-ptp-alarm { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.laka-scope .lt-no-anim .lt-edge.lt-ptp { animation: none; }
+@media (prefers-reduced-motion: reduce) { .laka-scope .lt-edge.lt-ptp { animation: none; } }
 .laka-scope .lt-hit { fill: none; stroke: transparent; stroke-width: 14px; cursor: pointer; }
 .laka-scope .lt-port-label, .laka-scope .lt-badge-text { fill: var(--l-text); font-size: 10px; font-weight: 600; pointer-events: none; }
 .laka-scope .lt-port-bg { fill: var(--l-surface); stroke: var(--l-border); stroke-width: 1px; pointer-events: none; }
@@ -913,3 +1002,15 @@
 .laka-scope .lr-table th,.laka-scope .lr-table td { padding:12px; text-align:left; border-bottom:1px solid var(--l-border); }
 @media(max-width:1100px) { .laka-scope .lr-links { grid-template-columns:1fr; } .laka-scope .lr-kpis { grid-template-columns:1fr 1fr; } .laka-scope .lr-charts { grid-template-columns:1fr; } }
 @media(max-width:650px) { .laka-scope .lr-path,.laka-scope .lr-rf { grid-template-columns:1fr; } .laka-scope .lr-header { align-items:start; flex-direction:column; } }
+.laka-scope .laka-sectorial { container-type:inline-size; --lc-in:#4aa3df; --lc-out:#48bd8b; }
+.laka-scope .laka-sectorial .laka-card:not(.laka-mt-traffic) { padding:16px; }
+.laka-scope .laka-sectorial .laka-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.laka-scope .laka-sectorial .laka-big { font-size:26px; }
+.laka-scope .laka-sector-priority { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:16px 0; border:0; border-bottom:1px solid var(--l-border); background:none; color:var(--l-text); text-align:left; cursor:pointer; }
+.laka-scope .laka-sector-priority:hover { color:var(--l-accent); }
+.laka-scope .laka-sector-health { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0; }
+.laka-scope .laka-sector-radio { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:14px 0; border-top:1px solid var(--l-border); }
+.laka-scope .laka-sector-radio>div { display:flex; flex-direction:column; gap:6px; overflow-wrap:anywhere; }
+.laka-scope .laka-sector-clients { display:flex; align-items:center; justify-content:space-between; margin-top:14px; }
+.laka-scope .laka-sector-ether { margin-top:8px; }
+@container(max-width:650px) { .laka-scope .laka-sectorial .laka-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }

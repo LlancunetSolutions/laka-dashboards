@@ -1,28 +1,27 @@
-# LAKA Dashboards · Llancunet Solutions
+﻿# LAKA Dashboards · Llancunet Solutions
 
-Consola de OLT y de radioenlaces dentro de Zabbix con el widget **Network** de **LAKA Soluciones Tecnológicas**
-(autor: Willian Tola, licencia GPLv3), adaptado por Llancunet Solutions.
+Demo de Network, el widget de LAKA Soluciones Tecnológicas (Willian Tola, GPLv3), adaptado por Llancunet Solutions. Ejecuta el CSS y JavaScript reales de LAKA 0.43.0, con HTML generado por su controlador y datos completamente ficticios.
 
-**Ver la demo:** https://llancunetsolutions.github.io/laka-dashboards/
-(OLT: `#olt` · radioenlaces: `#radio`)
+Demo para el cliente: https://llancunetsolutions.github.io/laka-dashboards/
 
-Los tableros de Grafana están en https://llancunetsolutions.github.io/grafana-zabbix/
+Sectoriales: resumen de acceso multipunto, clientes asociados y sin lectura reciente, filtros de señal, SNR derivado de señal menos ruido, airtime reportado, tráfico y detalle de CPE.
 
-Todos los datos son ficticios: nodos, abonados, direcciones IP (rango de documentación 192.0.2.0/24) y valores.
-Ningún equipo real está conectado a esta página.
+MikroTik: resumen de router, tráfico de interfaces, ópticas, tasas y acumulados FCS, sesiones BGP con nombre y estado.
 
-## Cómo está hecha
+OLTs: resumen actualizado, ONUs por estado y potencia, PONs y filtros por puerto, prioridades y salud del equipo.
 
-Se ejecuta el JavaScript y el CSS reales del widget (`vendor/laka-network/`, con su licencia); el HTML lo generó su
-propio controlador PHP a partir de datos ficticios con las mismas claves que crean las plantillas. El entorno de
-dashboard de Zabbix que el widget necesita está simulado en `widget/runtime.js`.
+Radioenlaces: enlaces AP/STA con calidad RF, tráfico, capacidad y detalle de sus extremos.
 
-Para regenerarlo hace falta PHP 8.3 y la carpeta `ui/` del código fuente de Zabbix 7.4:
+Accesos directos: #sector, #mikrotik, #olt y #radio.
 
-```
-PHP_BIN=<php> ZABBIX_UI=<zabbix/ui> WIDGET_DIR=<laka-network-switch> node widget/build-widget.cjs
-```
+Los datos y los nombres se inventan para mostrar funciones; ningún equipo real está conectado. La disponibilidad de métricas en producción depende del modelo, firmware y plantilla. La demo no recibe credenciales ni permite guardar cambios en un Zabbix.
 
-## Contacto
+## Generación y comprobación
 
-Llancunet Solutions · https://github.com/LlancunetSolutions
+Los escenarios están en widget/fake-zabbix.cjs. El generador utiliza PHP 8.3, el código fuente de la interfaz Zabbix 7.4 y el módulo LAKA mediante las variables PHP_BIN, ZABBIX_UI y WIDGET_DIR. Ejecutar node widget/build-widget.cjs para generar las vistas y copiar los recursos del módulo.
+
+También se puede reutilizar un escenario ficticio y su render ya generado mediante DEMO_FAKE_JSON y DEMO_RENDER_JSON, conservando WIDGET_DIR. No utilizar capturas de producción para este sitio público.
+
+Ejecutar node test-browser.cjs y abrir el documento local generado. La comprobación recorre las cuatro vistas, abre equipos, activa ópticas/FCS/BGP y los filtros de ONUs y clientes, y detecta errores JavaScript. Su resultado debe ser data-qa=PASS con las cuatro vistas en data-views.
+
+El simulador de Zabbix se encuentra en widget/runtime.js. Los recursos del widget y su licencia se conservan en el directorio de distribución incluido en este repositorio.

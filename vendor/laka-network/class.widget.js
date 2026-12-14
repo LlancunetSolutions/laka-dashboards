@@ -293,8 +293,11 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		this._lkI18n = this._lkJson(this._lkConsole.dataset.i18n, {});
 		this._lkSettings = this._lkJson(this._lkConsole.dataset.settings, {});
 		this._lkCanManage = this._lkConsole.dataset.canManage === '1';
+		this._lkEquipmentType = this._lkGet('equipment-type') || 'all';
+		for (const select of this._lkConsole.querySelectorAll('[data-input="equipment-type"]')) select.value = this._lkEquipmentType;
 		this._lkTopo = this._lkJson(this._lkConsole.querySelector('.laka-topology-data')?.dataset.json,
 			{hosts: [], links: [], endpoints: [], endpoint_groups: []});
+		this._lkFilterDevices();
 		this._lkConnectedMap = null;
 		this._lkPaneCache ??= new Map();
 		this._lkDeviceCache.clear();
@@ -365,6 +368,9 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	}
 
 	_lkInitStage(panel) {
+		for (const legend of panel.querySelectorAll('[data-topology-icon]')) {
+			legend.innerHTML = `<svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true">${this._lkIcon(legend.dataset.topologyIcon)}</svg>`;
+		}
 		const stage = panel.querySelector('.laka-topology-stage');
 		const height = Number(this._lkGet(`stage:${panel.dataset.scope}`));
 		if (stage && height >= 260 && height <= 2000) stage.style.height = `${height}px`;
@@ -482,6 +488,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	_lkRefreshVisible() {
 		const pane = this._lkConsole?.querySelector('.laka-pane.active');
 		const root = pane?.querySelector('.laka-sw');
+		if (root?.dataset.activeTab === 'summary') this._lkRenderMikrotik(root);
 		if (root?.dataset.activeTab === 'topology') this._lkRenderTopology(root.querySelector('.laka-topology'));
 		if (root?.dataset.activeTab === 'consumption') {
 			this._lkLoadHeatmap(root);
@@ -584,7 +591,12 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			let response = JSON.parse((await result.text()).replace(/^﻿/, '').trim());
 			if (response.body && typeof response.body === 'object') response = response.body;
 			if (typeof response.main_block === 'string') response = JSON.parse(response.main_block);
-			if (!response.ok) throw new Error(response.error || this._lkT('Invalid response (HTTP %1$s)', result.status));
+			if (!response.ok) {
+				const error = response.error;
+				const message = typeof error === 'string' ? error : [error?.title,
+					...(Array.isArray(error?.messages) ? error.messages : [])].filter(value => typeof value === 'string' && value).join(' ');
+				throw new Error(message || this._lkT('Invalid response (HTTP %1$s)', result.status));
+			}
 			return response;
 		});
 	}
@@ -655,6 +667,19 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			'device-filter': el => this._lkFilterDevices(el),
 			'select-device': el => this._lkSelectDevice(el.dataset.hostid, true),
 			'tab': el => this._lkSetTab(el.closest('.laka-sw'), el.dataset.value, true),
+			'bgp-name': el => this._lkOpenBgpName(el),
+			'olt-onus': el => this._lkOpenOltOnus(el),
+			'sector-clients': el => this._lkOpenOltOnus(el),
+			'olt-uplinks': el => {
+				const root=el.closest('.laka-sw');
+				const button=root.querySelector('[data-action="filter-ports"][data-value="uplink"]');
+				if (button) this._lkFilterPorts(button); else this._lkSetTab(root,'interfaces',true);
+			},
+			'mikrotik-period': el => {
+				const root = el.closest('.laka-sw');
+				this._lkSaveMikrotik(root, {period: el.dataset.value});
+				this._lkRenderMikrotik(root, true);
+			},
 			'filter-ports': el => this._lkFilterPorts(el),
 			'sort': el => this._lkSortTable(el),
 			'open-port': el => this._lkOpenPortModal(el.closest('.laka-sw').dataset.hostid, el.dataset.index),
@@ -696,7 +721,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			},
 			'zoom': el => this._lkZoom(el.closest('.laka-topology'), el.dataset.value),
 			'topology-anim': el => {
-				const off = this._lkGet('topology-anim') === '1';
+				const off = this._lkAnimationOn();
 				this._lkSet('topology-anim', off ? '0' : '1');
 				for (const panel of this._lkConsole.querySelectorAll('.laka-topology')) panel.classList.toggle('lt-no-anim', off);
 				this._lkSyncViewTools();
@@ -771,9 +796,22 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 
 	_lkOnInput(event) {
 		const kind = event.target.dataset?.input;
-		if (kind === 'device-search') this._lkFilterDevices();
+		if (kind === 'equipment-type') {
+			this._lkEquipmentType = ['olt', 'network', 'radio'].includes(event.target.value) ? event.target.value : 'all';
+			this._lkSet('equipment-type', this._lkEquipmentType);
+			for (const select of this._lkConsole.querySelectorAll('[data-input="equipment-type"]')) select.value = this._lkEquipmentType;
+			this._lkFilterDevices();
+			this._lkRenderFleet();
+			for (const panel of this._lkConsole.querySelectorAll('.laka-topology')) this._lkRenderTopology(panel, true);
+		}
+		else if (kind === 'mikrotik-port') {
+			const root = event.target.closest('.laka-sw');
+			this._lkSaveMikrotik(root, {port: event.target.value});
+			this._lkRenderMikrotik(root, true);
+		}
+		else if (kind === 'device-search') this._lkFilterDevices();
 		else if (kind === 'interface-search') this._lkApplyTableFilters(event.target.closest('.laka-tab-panel'));
-		else if (kind === 'subscriber-search' || kind?.startsWith('power-')) this._lkRenderSubscribers(event.target.closest('.laka-sw'));
+		else if (kind === 'subscriber-search' || kind === 'subscriber-pon' || kind?.startsWith('power-')) this._lkRenderSubscribers(event.target.closest('.laka-sw'));
 		else if (kind === 'topology-search') this._lkSearchTopology(event.target.closest('.laka-topology'), false);
 		else if (kind === 'fleet-search') {
 			this._lkFleetState().query = event.target.value;
@@ -841,12 +879,13 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				|| filter === 'unknown' && health === 'unknown'
 				|| filter === 'maintenance' && health === 'maintenance';
 			const bySearch = query === '' || (device.dataset.search || '').includes(query);
-			device.classList.toggle('hidden', !(byFilter && bySearch));
+			const host = (this._lkTopo.hosts || []).find(host => String(host.id) === device.dataset.hostid);
+			device.classList.toggle('hidden', !(byFilter && bySearch && this._lkMatchesEquipment(host)));
 		}
 		for (const group of this._lkConsole.querySelectorAll('.laka-region-group')) {
 			const visible = group.querySelectorAll('.laka-device:not(.hidden)').length;
 			group.classList.toggle('hidden', visible === 0);
-			group.classList.toggle('searching', query !== '' || filter !== 'all');
+			group.classList.toggle('searching', query !== '' || filter !== 'all' || (this._lkEquipmentType || 'all') !== 'all');
 		}
 	}
 
@@ -904,6 +943,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	_lkSetTab(root, tab, persist) {
 		if (!root) return;
 		root.dataset.activeTab = tab;
+		for (const panel of root.querySelectorAll('.laka-tab-panel')) panel.classList.toggle('active', panel.dataset.tab === tab);
 		for (const button of root.querySelectorAll('[data-action="tab"]')) {
 			const active = button.dataset.value === tab;
 			button.classList.toggle('active', active);
@@ -912,6 +952,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		if (persist) this._lkSet(`tab:${root.dataset.hostid}`, tab);
 		this._lkHideTooltip();
 		if (root.closest('.laka-pane')?.classList.contains('active')) {
+			if (tab === 'summary') this._lkRenderMikrotik(root);
 			if (tab === 'topology') this._lkRenderTopology(root.querySelector('.laka-tab-panel[data-tab="topology"] .laka-topology'));
 			if (tab === 'consumption') {
 				this._lkLoadHeatmap(root);
@@ -1051,6 +1092,58 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		this._lkLoadChart(traffic, null, {hostid: selected?.hostid, in_itemid: selected?.peer?.items?.txBytes, out_itemid: selected?.peer?.items?.rxBytes}, s.period, true);
 	}
 
+	_lkOpenBgpName(button) {
+		const root=button.closest('.laka-sw'),peer=button.dataset.peer;
+		const box=this._lkOpenModal(`${this._lkModalHead(this._lkT('BGP peer name'),peer)}<div class="laka-modal-body">
+			<p>${this._lkEsc(this._lkT('This name is a Zabbix alias; it does not change RouterOS.'))}</p>
+			<label>${this._lkEsc(this._lkT('Name'))} <input class="laka-input" data-bgp-name maxlength="128" value="${this._lkEsc(button.dataset.name || '')}"></label>
+			<div class="laka-form-error" role="status"></div><div class="laka-modal-actions"><button type="button" class="laka-btn primary" data-save-bgp-name>${this._lkEsc(this._lkT('Save'))}</button></div></div>`,true);
+		box.querySelector('[data-save-bgp-name]').addEventListener('click',async event=>{
+			const save=event.currentTarget;save.disabled=true;
+			try {
+				const name=box.querySelector('[data-bgp-name]').value.trim();
+				const response=await this._lkRequest('widget.laka_network_switch.topology',{operation:'bgp-name',hostid:root.dataset.hostid,peer,peer_name:name,
+					_csrf_token:this._lkConsole.dataset.csrfToken || '',lang:this._lkSettings.language || 'auto'},true);
+				if(response.data?.[0]?.peer_name!==name)throw new Error(this._lkT('Could not save BGP name.'));
+				for(const label of root.querySelectorAll('[data-bgp-name-label]'))if(label.dataset.bgpNameLabel===peer)label.textContent=name||this._lkT('Name not available');
+				for(const edit of root.querySelectorAll('[data-action="bgp-name"]'))if(edit.dataset.peer===peer)edit.dataset.name=name;
+				this._lkCloseModal();
+			} catch(error){box.querySelector('.laka-form-error').textContent=error.message;}
+			finally{save.disabled=false;}
+		});
+		box.querySelector('[data-bgp-name]').focus();
+	}
+
+	_lkSaveMikrotik(root, changes) {
+		const key = `mikrotik-summary:${root.dataset.hostid}`;
+		this._lkSet(key, JSON.stringify({...this._lkJson(this._lkGet(key), {}), ...changes}));
+	}
+
+	_lkRenderMikrotik(root, force = false) {
+		const panel = root?.querySelector('.laka-mt-traffic');
+		if (!panel) return;
+		const select = panel.querySelector('[data-input="mikrotik-port"]');
+		const saved = this._lkJson(this._lkGet(`mikrotik-summary:${root.dataset.hostid}`), {});
+		const period = ['1h', '6h', '24h'].includes(saved.period) ? saved.period : '24h';
+		if (saved.port && [...select.options].some(option => option.value === String(saved.port))) select.value = String(saved.port);
+		const port = this._lkPort(root.dataset.hostid, select.value);
+		for (const button of panel.querySelectorAll('[data-action="mikrotik-period"]')) button.classList.toggle('active', button.dataset.value === period);
+		const valid = port && (port.traffic_fresh ?? true) && root.dataset.health !== 'unavailable';
+		const sector = panel.dataset.sectorTraffic === '1';
+		for (const direction of ['in', 'out']) {
+			const metric = sector ? (direction === 'in' ? 'out' : 'in') : direction;
+			const value = valid ? port[`${metric}_bps`] : null;
+			panel.querySelector(`.laka-mt-${direction}`).textContent = value === null || value === undefined ? this._lkT('No data') : this._lkRate(value);
+		}
+		panel.querySelector('.laka-mt-capacity').textContent = port?.speed_bps ? `${this._lkT('Speed')}: ${this._lkRate(port.speed_bps)}` : this._lkT('No speed data');
+		const signature = `${select.value}|${period}`;
+		if (!force && panel.dataset.signature === signature) return;
+		panel.dataset.signature = signature;
+		if (sector) panel.querySelector('.laka-mt-chart')._lkLabels = {in:this._lkT('Download to clients'),out:this._lkT('Upload from clients')};
+		this._lkLoadChart(panel.querySelector('.laka-mt-chart'), panel.querySelector('.laka-chart-stats'),
+			{hostid: root.dataset.hostid, in_itemid: (sector ? port?.out_itemid : port?.in_itemid) || '', out_itemid: (sector ? port?.in_itemid : port?.out_itemid) || ''}, period);
+	}
+
 	_lkHideFleet() {
 		this._lkConsole.querySelector('.laka-fleet')?.classList.remove('active');
 		this._lkConsole.querySelector('.laka-nav-fleet')?.classList.remove('active');
@@ -1074,7 +1167,8 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		if (!this._lkFleetData) {
 			this._lkFleetData = this._lkJson(this._lkConsole.querySelector('.laka-fleet-data')?.dataset.json, []);
 		}
-		return this._lkFleetData;
+		const hosts = new Map((this._lkTopo.hosts || []).map(host => [String(host.id), host]));
+		return this._lkFleetData.filter(row => this._lkMatchesEquipment(hosts.get(String(row.id))));
 	}
 
 	_lkFleetMatches(row, filter) {
@@ -1506,7 +1600,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		if (!svg || !panel._graph) return;
 		svg.classList.add('focusing', 'laka-path-focus');
 		for (const node of svg.querySelectorAll('.lt-node')) node.classList.toggle('hl', ids.has(node.dataset.node));
-		for (const edge of svg.querySelectorAll('.lt-edge, .lt-port, .lt-badge-g, .lt-util-g, .lt-flow')) {
+		for (const edge of svg.querySelectorAll('.lt-edge, .lt-port, .lt-badge-g, .lt-util-g, .lt-flow, .lt-ptp-label')) {
 			edge.classList.toggle('hl', ids.has(edge.dataset.a) && ids.has(edge.dataset.b));
 		}
 		const node = panel._graph.nodes.get(`h:${focus}`);
@@ -1521,7 +1615,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	}
 
 	_lkSyncViewTools() {
-		const anim = this._lkGet('topology-anim') === '1', mini = this._lkGet('topology-minimap') !== '0';
+		const anim = this._lkAnimationOn(), mini = this._lkGet('topology-minimap') !== '0';
 		for (const button of this._lkConsole.querySelectorAll('[data-action="topology-anim"]')) {
 			button.setAttribute('aria-pressed', String(anim));
 			button.classList.toggle('active', anim);
@@ -1959,6 +2053,36 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				this._lkCloseModal();
 				this._lkSelectDevice(action.dataset.hostid, true);
 				break;
+			case 'open-onu-power': {
+				const hostid = action.dataset.hostid;
+				const powerSource = box.querySelector('[data-onu-source]')?.value;
+				const powerLimit = box.querySelector('[data-onu-limit]')?.value;
+				this._lkCloseModal();
+				this._lkSelectDevice(hostid, true);
+				this._lkEnsureDevice(hostid).then(pane => {
+					const root = pane?.querySelector('.laka-sw');
+					if (!root) return;
+					if (!root.querySelector('.laka-tab-panel[data-tab="subscribers"]')) {
+						this._lkOpenModal(`<div class="laka-modal-body">${this._lkEsc(this._lkT('No ONU measurements are available for this OLT.'))}</div>`);
+						return;
+					}
+					this._lkSetTab(root, 'subscribers', true);
+					if (powerSource) {
+						const bar = root.querySelector('.laka-power-filter');
+						const source = bar?.querySelector('[data-input="power-source"]');
+						if (source) source.value = powerSource;
+						const min = bar?.querySelector('[data-input="power-min"]');
+						const max = bar?.querySelector('[data-input="power-max"]');
+						if (min) min.value = powerLimit || '';
+						if (max) max.value = '';
+						bar?.querySelectorAll('[data-action="power-band"]').forEach(b => b.classList.toggle('active', b.dataset.value === 'any'));
+						this._lkRenderSubscribers(root);
+					}
+					root.querySelector('.laka-power-filter')?.scrollIntoView?.({block:'nearest'});
+					root.querySelector('[data-input="power-source"]')?.focus();
+				}).catch(() => {});
+				break;
+			}
 			case 'open-port': {
 				const hostid = action.dataset.hostid;
 				const index = action.dataset.index;
@@ -1992,6 +2116,12 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			[this._lkT('Speed'), port.speed_text], [this._lkT('Duplex'), port.duplex], ['VLAN', port.vlan || (port.trunk ? `trunk · ${port.trunk}` : '')],
 			[this._lkT('In'), port.in_text], [this._lkT('Out'), port.out_text], [this._lkT('Use'), port.util === null ? '—' : `${port.util}%`],
 			[this._lkT('Errors in / out'), `${this._lkNum(port.errors_in)} / ${this._lkNum(port.errors_out)}`],
+			...(port.fcs ? [
+				[this._lkT('FCS Rx total'), port.fcs.rx_total ?? this._lkT('No data')],
+				[this._lkT('FCS Tx total'), port.fcs.tx_total ?? this._lkT('No data')],
+				[this._lkT('FCS Rx rate'), port.fcs.rx_rate === null ? this._lkT('No data') : `${port.fcs.rx_rate} errors/s`],
+				[this._lkT('FCS Tx rate'), port.fcs.tx_rate === null ? this._lkT('No data') : `${port.fcs.tx_rate} errors/s`]
+			] : []),
 			[this._lkT('Discards in / out'), `${this._lkNum(port.discards_in)} / ${this._lkNum(port.discards_out)}`],
 			['PoE', port.poe_power ? `${this._lkNum(port.poe_power)} ${port.poe_units}${port.poe_status ? ' · ' + port.poe_status : ''}` : port.poe_status],
 			[this._lkT('Optical Rx / Tx'), port.optic_rx !== null && port.optic_rx !== undefined ? this._lkOptic(port) : ''],
@@ -2065,6 +2195,28 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 
 	// ================================================================== abonados (ONT de OLT, clientes inalámbricos)
 
+	_lkOpenOltOnus(button) {
+		const root=button.closest('.laka-sw'),panel=root?.querySelector('.laka-tab-panel[data-tab="subscribers"]');
+		if (!panel) {
+			this._lkOpenModal(`<div class="laka-modal-body">${this._lkEsc(this._lkT('No ONU measurements are available for this OLT.'))}</div>`);
+			return;
+		}
+		const value=button.dataset.value || 'all';
+		this._lkSubState ??= new Map();
+		this._lkSubState.set(root.dataset.hostid,{filter:['online','offline','unknown','low'].includes(value)?value:'all',
+			query:'',band:value==='crit'?'crit':value==='power'?(button.dataset.band||'any'):'any',source:'rx',min:'',max:'',pon:button.dataset.pon||''});
+		panel._lkStateApplied=false;
+		this._lkSetTab(root,'subscribers',true);
+	}
+
+	_lkSubscriberMatches(s, filter, pon = '') {
+		if (pon && String(s.port_index) !== String(pon)) return false;
+		const low=s.level==='warn'||s.level==='crit';
+		const offline=s.kind==='ont'?['offline','dying_gasp'].includes(s.status):s.kind==='wifi'?s.status==='offline':s.status!=='online';
+		return filter==='all'||filter==='online'&&s.status==='online'||filter==='offline'&&offline
+			||filter==='unknown'&&s.status==='unknown'||filter==='low'&&low||filter==='problem'&&(offline||s.status==='unknown'||low);
+	}
+
 	/** Todos los abonados del equipo (vienen agrupados por puerto en el JSON del equipo), del peor al mejor. */
 	_lkSubscribers(hostid) {
 		const order = {down: 0, crit: 1, warn: 2, '': 3, ok: 4};
@@ -2084,6 +2236,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		const esc = value => this._lkEsc(value);
 		const hostid = root.dataset.hostid;
 		const search = panel.querySelector('[data-input="subscriber-search"]');
+		const ponSelect = panel.querySelector('[data-input="subscriber-pon"]');
 		// Filtro y búsqueda por equipo en la instancia: el detalle del equipo se recarga y llega con los valores iniciales.
 		this._lkSubState ??= new Map();
 		const saved = this._lkSubState.get(hostid);
@@ -2093,22 +2246,25 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			panel.dataset.filter = saved.filter;
 			for (const button of panel.querySelectorAll('[data-action="subscriber-filter"]')) button.classList.toggle('active', button.dataset.value === saved.filter);
 			if (search) search.value = saved.query;
+			if (ponSelect) ponSelect.value = saved.pon || '';
 			for (const button of panel.querySelectorAll('[data-action="power-band"]')) button.classList.toggle('active', button.dataset.value === (saved.band || 'any'));
-			if (field('power-source')) field('power-source').value = saved.source || 'rx';
+			if (field('power-source')) {
+				const source=field('power-source'),wanted=saved.source || 'rx';
+				source.value=source.options && ![...source.options].some(o=>o.value===wanted&&!o.disabled)?'rx':wanted;
+			}
 			if (field('power-min')) field('power-min').value = saved.min || '';
 			if (field('power-max')) field('power-max').value = saved.max || '';
 		}
 		panel._lkStateApplied = true;
 		const power = this._lkPowerFilter(panel);
 		this._lkSubState.set(hostid, {filter: panel.dataset.filter || 'all', query: search?.value || '', band: power.band,
-			source: field('power-source')?.value || 'rx', min: field('power-min')?.value || '', max: field('power-max')?.value || ''});
+			source: field('power-source')?.value || 'rx', min: field('power-min')?.value || '', max: field('power-max')?.value || '',pon:ponSelect?.value || ''});
 		const all = this._lkSubscribers(hostid);
 		const filter = panel.dataset.filter || 'all';
 		const query = (search?.value || '').trim().toLocaleLowerCase();
 		const low = s => s.level === 'warn' || s.level === 'crit';
 		// Cantidad por rango de potencia sobre los abonados que dejan pasar los otros filtros.
-		const base = all.filter(s => (filter === 'all' || filter === 'offline' && s.status !== 'online' || filter === 'low' && low(s)
-				|| filter === 'problem' && (s.status !== 'online' || low(s)))
+		const base = all.filter(s => this._lkSubscriberMatches(s,filter,ponSelect?.value || '')
 			&& (!query || `${s.name} ${s.port_name} ${s.id} ${s.ip || ''}`.toLocaleLowerCase().includes(query)));
 		for (const button of powerBar?.querySelectorAll('[data-action="power-band"]') || []) {
 			const band = button.dataset.value;
@@ -2140,7 +2296,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				this._lkT('Upstream'), this._lkT('Distance'), this._lkT('Last down cause')]
 			: radio ? [this._lkT('Name'), this._lkT('Port'), this._lkT('Status'), this._lkT('Signal'), this._lkT('Remote signal'), 'SNR',
 				this._lkT('Capacity Tx / Rx'), 'MCS Tx / Rx', this._lkT('Active link'), 'Tx', 'Rx', 'IP', this._lkT('Distance')]
-			: [this._lkT('Client'), this._lkT('Port'), this._lkT('Signal'), 'CCQ', this._lkT('Capacity Tx / Rx'), this._lkT('Link rate Tx / Rx'),
+			: [this._lkT('Client'), this._lkT('Port'), this._lkT('Status'), this._lkT('Signal'), 'SNR', 'CCQ', this._lkT('Capacity Tx / Rx'), this._lkT('Link rate Tx / Rx'),
 				...(wifiTraffic ? [this._lkT('Downstream'), this._lkT('Upstream')] : []), 'IP', this._lkT('Distance')])
 			.map(label => `<th>${esc(label)}</th>`).join('');
 		const rows = list.slice(0, limit).map(s => {
@@ -2159,7 +2315,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 					<td>${rate(s.down)}</td><td>${rate(s.up)}</td><td>${dash(s.ip)}</td><td>${dash(num(s.distance), ' m')}</td></tr>`;
 			}
 			const linkRate = num(s.tx_rate) === null ? null : `${num(s.tx_rate)} / ${num(s.rx_rate) ?? '—'}`;
-			return `${start}<td class="${level}">${dash(num(s.signal), ' dBm')}</td><td>${dash(num(s.ccq), '%')}</td>
+			return `${start}<td>${esc(statusText[s.status] || s.status)}</td><td class="${level}">${dash(num(s.signal), ' dBm')}</td><td>${dash(num(s.snr), ' dB')}</td><td>${dash(num(s.ccq), '%')}</td>
 				<td>${dash(capacity, ' Mbps')}</td><td>${dash(linkRate, ' Mbps')}</td>
 				${wifiTraffic ? `<td>${rate(s.down)}</td><td>${rate(s.up)}</td>` : ''}<td>${dash(s.ip)}</td><td>${dash(num(s.distance), ' m')}</td></tr>`;
 		}).join('');
@@ -2213,8 +2369,8 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		const query = (search?.value || '').trim().toLocaleLowerCase();
 		const power = this._lkPowerFilter(panel);
 		const low = s => s.level === 'warn' || s.level === 'crit';
-		const list = this._lkSubscribers(hostid).filter(s => (filter === 'all' || filter === 'offline' && s.status !== 'online'
-				|| filter === 'low' && low(s) || filter === 'problem' && (s.status !== 'online' || low(s)))
+		const pon = panel.querySelector('[data-input="subscriber-pon"]')?.value || '';
+		const list = this._lkSubscribers(hostid).filter(s => this._lkSubscriberMatches(s,filter,pon)
 			&& (!query || `${s.name} ${s.port_name} ${s.id} ${s.ip || ''}`.toLocaleLowerCase().includes(query)) && power.match(s));
 		if (power.active) list.sort((a, b) => (power.value(a) ?? Infinity) - (power.value(b) ?? Infinity));
 		const ont = list[0]?.kind === 'ont';
@@ -2265,6 +2421,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			['IP', s.ip || ''], [this._lkT('Distance'), s.distance == null ? '' : `${num(s.distance)} m`]
 		] : [
 			[this._lkT('Port'), s.port_name], [this._lkT('Signal'), s.signal === null || s.signal === undefined ? '' : `${num(s.signal)} dBm`],
+			['SNR', s.snr == null ? '' : `${num(s.snr)} dB`],
 			['CCQ', s.ccq === null || s.ccq === undefined ? '' : `${num(s.ccq)}%`],
 			[this._lkT('Capacity Tx / Rx'), s.tx_cap === null || s.tx_cap === undefined ? '' : `${num(s.tx_cap)} / ${num(s.rx_cap)} Mbps`],
 			[this._lkT('Link rate Tx / Rx'), s.tx_rate === null || s.tx_rate === undefined ? '' : `${num(s.tx_rate)} / ${num(s.rx_rate)} Mbps`],
@@ -2868,17 +3025,25 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		return device.loaded ? (device.endpoints || []) : null;
 	}
 
+	_lkMatchesEquipment(host) {
+		const filter = this._lkEquipmentType || 'all';
+		if (filter === 'all') return true;
+		// Icons are cosmetic: classification follows the monitored equipment type.
+		return !!host && (filter === 'network' ? ['router', 'switch'].includes(host.type) : host.type === filter);
+	}
+
 	_lkTopologyGraph(panel) {
 		const scope = panel.dataset.scope;
 		const global = scope === 'global';
 		const mode = panel.dataset.mode || 'both';
 		const regions = this._lkSettings.regions || [];
 		const region = global && this._lkMultiRegion() ? (panel.dataset.region || '') : '';
-		const allHosts = this._lkTopo.hosts || [];
-		const allLinks = this._lkTopo.links || [];
+		const allHosts = (this._lkTopo.hosts || []).filter(host => this._lkMatchesEquipment(host));
+		const filteredIds = new Set(allHosts.map(host => String(host.id)));
+		const allLinks = (this._lkTopo.links || []).filter(link => filteredIds.has(String(link.a)) && filteredIds.has(String(link.b)));
 		const hostRegion = new Map(allHosts.map(host => [String(host.id), host.region || '']));
 		const graph = {scope, key: this._lkScopeKey(panel), global, region, nodes: new Map(), edges: [], children: new Map(),
-			level: global && this._lkMultiRegion() && !region ? 'regions' : 'hosts', counts: {}};
+			level: global && this._lkMultiRegion() && !region && (this._lkEquipmentType || 'all') === 'all' ? 'regions' : 'hosts', counts: {}};
 
 		if (graph.level === 'regions') {
 			for (const item of regions) {
@@ -3206,9 +3371,13 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		}
 	}
 
+	_lkAnimationOn() {
+		return this._lkGet('topology-anim') !== '0';
+	}
+
 	/** Línea animada sobre un enlace activo: la velocidad del flujo crece con la utilización. */
 	_lkFlow(util, d, edge) {
-		if (util === null || util === undefined || Number.isNaN(Number(util))) return '';
+		if (util === null || util === undefined || !Number.isFinite(Number(util)) || Number(util) <= 0) return '';
 		const u = Math.max(0, Math.min(100, Number(util)));
 		const duration = (3.2 - u / 100 * 2.6).toFixed(2);
 		const level = u >= this._lkUtilCritical() ? ' high' : u >= this._lkUtilWarning() ? ' warn' : '';
@@ -3461,6 +3630,8 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	_lkLinkClass(link) {
 		if (link.state === 'down') return 'down';
 		if (link.state !== 'up') return 'unknown';
+		if (link.alarm_class === 'high') return 'high';
+		if (link.alarm_class === 'warn' || link.active_link === 'backup') return 'warn';
 		return link.util_level === 'high' ? 'high' : link.util_level === 'warn' ? 'warn' : '';
 	}
 
@@ -3500,6 +3671,9 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 
 	_lkIcon(type) {
 		const icons = {
+			pop: '<path d="M3 25V8h12v17M15 13h8v12M6 12h2m3 0h1M6 16h2m3 0h1M6 20h2m3 0h1M9 8V2m-4 3 4-3 4 3"/>',
+			radio: '<path d="M5 5a14 14 0 0 0 16 16L5 5ZM13 13l7-7M18 3l5 5M12 23v-5M7 24h10"/>',
+			olt: '<rect x="1" y="5" width="24" height="15" rx="2"/><path d="M5 10h3m3 0h3m3 0h4M5 15h3m3 0h3m3 0h4M5 24v-4m8 4v-4m8 4v-4"/>',
 			switch: '<rect x="1" y="7" width="24" height="12" rx="2"/><path d="M5 11h2m3 0h2m3 0h2m3 0h2M5 15h2m3 0h2m3 0h2m3 0h2"/>',
 			router: '<circle cx="13" cy="13" r="11"/><path d="M7 13h12M13 7v12M9 9l4-3 4 3M9 17l4 3 4-3"/>',
 			firewall: '<path d="M13 1l10 4v7c0 7-4 11-10 13C7 23 3 19 3 12V5l10-4z"/><path d="M7 10h12M7 15h12M11 6v4m5 0v5m-5 0v5"/>',
@@ -3517,6 +3691,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 
 	_lkTypeLabel(type, count) {
 		const labels = {
+			pop: 'PoPs', radio: 'Radios', olt: 'OLTs',
 			phone: 'Phones', access_point: 'Access points', camera: 'Cameras', printer: 'Printers', server: 'Servers',
 			switch: 'Switches', router: 'Routers', firewall: 'Firewalls', ups: 'UPS', endpoint: 'Endpoints'
 		};
@@ -3526,8 +3701,8 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 	_lkAggState(links) {
 		const up = links.filter(link => link.state === 'up').length;
 		const down = links.filter(link => link.state === 'down').length;
-		const high = links.some(link => link.util_level === 'high');
-		const warn = links.some(link => link.util_level === 'warn');
+		const high = links.some(link => this._lkLinkClass(link) === 'high');
+		const warn = links.some(link => this._lkLinkClass(link) === 'warn');
 		const cls = down > 0 && up === 0 ? 'down' : down > 0 ? 'warn' : up > 0 ? (high ? 'high' : warn ? 'warn' : '') : 'unknown';
 		const utils = links.filter(link => link.state === 'up' && link.util !== null && link.util !== undefined).map(link => Number(link.util));
 		return {up, down, cls, speed: Math.max(0, ...links.map(link => Number(link.speed_bps) || 0)), util: utils.length ? Math.max(...utils) : null};
@@ -3571,9 +3746,18 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				const points = this._lkAnchors(a, b, offset);
 				const d = this._lkPath(points);
 				const cls = this._lkLinkClass(link);
-				edges += `<path class="lt-edge ${cls}${String(link.id) === selectedLink ? ' selected' : ''}" ${ends(edge)} d="${d}" style="stroke-width:${this._lkLinkWidth(link.speed_bps)}px"/>`;
+				edges += `<path class="lt-edge ${cls}${link.ptp || link.type === 'ptp' ? ' lt-ptp' : ''}${String(link.id) === selectedLink ? ' selected' : ''}" ${ends(edge)} d="${d}" style="stroke-width:${this._lkLinkWidth(link.speed_bps)}px"/>`;
 				flows += this._lkFlow(link.state === 'up' ? link.util : null, d, edge);
-				if (list.length === 1 && link.state === 'up' && link.util !== null && link.util !== undefined) {
+				if (link.ptp || link.type === 'ptp') {
+					const p = this._lkBezier(points, .5);
+					const power = value => value === null || value === undefined ? '—' : `${Number(value).toFixed(0)}`;
+					const label = `PTP${link.alarm_class && link.state === 'up' ? ' ⚠' : ''} · ${link.state === 'down' ? this._lkT('Down') : link.state !== 'up' ? this._lkT('No data')
+						: link.active_link === 'backup' ? this._lkT('Backup') : !link.ptp ? this._lkT('Up') : `${power(link.signal_a)} / ${power(link.signal_b)} dBm`}`;
+					const width = Math.max(74, label.length * 6 + 14);
+					labels += `<g class="lt-ptp-label ${cls}" ${ends(edge)}><rect class="lt-port-bg" x="${p.x - width / 2}" y="${p.y - 11}" width="${width}" height="22" rx="6"/>
+						<text class="lt-port-label" x="${p.x}" y="${p.y + 4}" text-anchor="middle">${this._lkEsc(label)}</text></g>`;
+				}
+				else if (list.length === 1 && link.state === 'up' && link.util !== null && link.util !== undefined) {
 					const p = this._lkBezier(points, .5);
 					const text = `${Math.round(link.util)}%`;
 					labels += `<g class="lt-util-g ${cls}" ${ends(edge)}><rect class="lt-util" x="${p.x - 17}" y="${p.y - 9}" width="34" height="18" rx="9"/>
@@ -3641,7 +3825,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 					<title>${this._lkEsc(`${h.name}\n${sub}\n${[h.region, h.location].filter(Boolean).join(' · ')}`)}</title>
 					<rect class="lt-node-box" width="${node.w}" height="${node.h}" rx="7"/>
 					<rect class="lt-node-strip" x="0" y="8" width="4" height="${node.h - 16}" rx="2"/>
-					<g transform="translate(12,15)">${this._lkIcon(h.type)}</g>
+					<g transform="translate(12,15)">${this._lkIcon(h.icon_override || h.icon_type || h.type)}</g>
 					<text class="lt-name" x="46" y="20">${this._lkEsc(this._lkClip(h.name, 18))}</text>
 					<text class="lt-sub" x="46" y="34">${this._lkEsc(this._lkClip(sub, 24))}</text>
 					<text class="lt-sub" x="46" y="47">${this._lkEsc(this._lkT('%1$s/%2$s up', h.up, h.total))}${h.role ? ' · ' + this._lkEsc(h.role) : ''}</text></g>`;
@@ -3665,7 +3849,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 					<title>${this._lkEsc(this._lkT('Click to open the region'))}</title>
 					<rect class="lt-node-box" width="${node.w}" height="${node.h}" rx="10"/>
 					<rect class="lt-node-strip" x="0" y="10" width="5" height="${node.h - 20}" rx="2"/>
-					<g transform="translate(14,14)">${this._lkIcon('region')}</g>
+					<g transform="translate(14,14)">${this._lkIcon(/\bpop[. _-]*\d+/i.test(r.name) ? 'pop' : 'region')}</g>
 					<text class="lt-name lt-region-name" x="48" y="24">${this._lkEsc(this._lkClip(r.name, 20))}</text>
 					<text class="lt-sub" x="48" y="40">${this._lkEsc(this._lkT('%1$s equipment · %2$s problems', r.hosts, r.problems))}</text>
 					<text class="lt-sub" x="48" y="54">${this._lkEsc(this._lkT('%1$s unavailable · ports up %2$s', r.unavailable, ports))}</text>
@@ -3675,13 +3859,13 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				nodeSvg += `<g class="lt-node lt-stub" ${attrs}>
 					<title>${this._lkEsc(this._lkT('Click to open the region'))}</title>
 					<rect class="lt-node-box" width="${node.w}" height="${node.h}" rx="24"/>
-					<g transform="translate(12,11) scale(.9)">${this._lkIcon('region')}</g>
+					<g transform="translate(12,11) scale(.9)">${this._lkIcon(/\bpop[. _-]*\d+/i.test(node.region) ? 'pop' : 'region')}</g>
 					<text class="lt-name" x="44" y="21" style="font-size:11px">${this._lkEsc(this._lkClip('→ ' + node.region, 20))}</text>
 					<text class="lt-sub" x="44" y="35">${this._lkEsc(this._lkT('%1$s linked equipment', node.hosts.size))}</text></g>`;
 			}
 			else if (node.kind === 'endpoint') {
 				const e = node.data;
-				const ghost = ['switch', 'router', 'firewall'].includes(e.type);
+				const ghost = ['switch', 'router', 'firewall', 'radio', 'olt'].includes(e.type);
 				nodeSvg += `<g class="lt-node lt-endpoint st-${this._lkEsc(e.status)}${ghost ? ' lt-ghost' : ''}" ${attrs}>
 					<title>${this._lkEsc(`${e.name}\n${e.ip || ''}\n${e.local_port} ↔ ${e.remote_port}\n${e.platform || ''}${ghost ? '\n' + this._lkT('CDP/LLDP neighbour not monitored in Zabbix') : ''}`)}</title>
 					<rect class="lt-node-box" width="${node.w}" height="${node.h}" rx="6"/>
@@ -3716,8 +3900,8 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 			stage._lkMarkup = markup;
 		}
 		this._lkStageStash?.delete(scope);
-		// Apagada por defecto ("1" = la encendió el usuario): anima stroke-dashoffset, que repinta todo el SVG en cada fotograma.
-		panel.classList.toggle('lt-no-anim', this._lkGet('topology-anim') !== '1');
+		// Activa por defecto; conserva la preferencia explícita y respeta reduced-motion en CSS.
+		panel.classList.toggle('lt-no-anim', !this._lkAnimationOn());
 		panel.classList.toggle('lt-no-minimap', this._lkGet('topology-minimap') === '0');
 		if (redrawn) this._lkDrawMinimap(panel);
 		this._lkApplyView(panel);
@@ -3731,7 +3915,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		if (!on) return;
 		const id = element.dataset.node;
 		const related = new Set([id]);
-		for (const edge of svg.querySelectorAll('.lt-edge, .lt-port, .lt-badge-g')) {
+		for (const edge of svg.querySelectorAll('.lt-edge, .lt-port, .lt-badge-g, .lt-ptp-label')) {
 			if (edge.dataset.a === id || edge.dataset.b === id) {
 				edge.classList.add('hl');
 				related.add(edge.dataset.a);
@@ -3963,7 +4147,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 				<td>${this._lkEsc(this._lkStatusLabel(link.state === 'up' ? 'up' : link.state === 'down' ? 'down' : 'unknown'))}</td></tr>`;
 		}).join('');
 		const health = this._lkSettings.health_labels?.[host.health] || host.health;
-		this._lkOpenModal(`${this._lkModalHead(this._lkEsc(host.name), [host.model, host.ip, host.location].filter(Boolean).join(' · '),
+		const box = this._lkOpenModal(`${this._lkModalHead(this._lkEsc(host.name), [host.model, host.ip, host.location].filter(Boolean).join(' · '),
 			` <span class="laka-pill health-${this._lkEsc(host.health)}">${this._lkEsc(health)}</span>`)}
 			<div class="laka-modal-body">
 				<div class="laka-modal-section">${this._lkFacts([[this._lkT('Ports up'), `${host.up} / ${host.total}`], [this._lkT('Ports down'), host.down],
@@ -3972,8 +4156,28 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 					<table class="laka-detail-table"><thead><tr><th>${this._lkEsc(this._lkT('Local port'))}</th><th>${this._lkEsc(this._lkT('Neighbor'))}</th>
 					<th>${this._lkEsc(this._lkT('Remote port'))}</th><th>${this._lkEsc(this._lkT('Source'))}</th><th>${this._lkEsc(this._lkT('Speed'))}</th>
 					<th>${this._lkEsc(this._lkT('Use'))}</th><th>${this._lkEsc(this._lkT('Status'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
-				<div class="laka-modal-actions"><button type="button" class="laka-btn primary" data-modal="open-host" data-hostid="${this._lkEsc(host.id)}">${this._lkEsc(this._lkT('Open equipment panel'))}</button></div>
+				${this._lkCanManage ? `<div class="laka-modal-section"><label>${this._lkEsc(this._lkT('Topology icon'))} <select class="laka-input" data-icon-choice>${['auto','pop','radio','olt','router','switch','server','firewall'].map(icon => `<option value="${icon}" ${icon === (host.icon_override || 'auto') ? 'selected' : ''}>${this._lkEsc(this._lkT(({auto:'Automatic',pop:'PoP',radio:'Radio',olt:'OLT',router:'Router',switch:'Switch',server:'Server',firewall:'Firewall'})[icon]))}</option>`).join('')}</select></label> <button type="button" class="laka-btn" data-save-icon>${this._lkEsc(this._lkT('Save icon'))}</button><span data-icon-error role="status"></span></div>` : ''}
+				${host.type === 'olt' || host.icon_override === 'olt' ? `<div class="laka-modal-section"><label>${this._lkEsc(this._lkT('Filter ONU power'))} <select class="laka-input" data-onu-source><option value="rx">${this._lkEsc(this._lkT('ONT Rx'))}</option><option value="olt_rx">${this._lkEsc(this._lkT('OLT Rx'))}</option></select> ≤ <input class="laka-input laka-power-input" type="number" step="0.5" placeholder="−27" data-onu-limit aria-label="dBm"> dBm</label></div>` : ''}
+				<div class="laka-modal-actions"><button type="button" class="laka-btn primary" data-modal="open-host" data-hostid="${this._lkEsc(host.id)}">${this._lkEsc(this._lkT('Open equipment panel'))}</button>
+					${host.type === 'olt' || host.icon_override === 'olt' ? `<button type="button" class="laka-btn" data-modal="open-onu-power" data-hostid="${this._lkEsc(host.id)}">${this._lkEsc(this._lkT('Filter ONU power'))}</button>` : ''}</div>
 			</div>`);
+		box?.querySelector?.('[data-save-icon]')?.addEventListener('click', async event => {
+			const button = event.currentTarget;
+			button.disabled = true;
+			try {
+				const icon = box.querySelector('[data-icon-choice]').value;
+				const response = await this._lkRequest('widget.laka_network_switch.topology', {operation:'icon', hostid:String(host.id), icon,
+					_csrf_token:this._lkConsole.dataset.csrfToken || '', lang:this._lkSettings.language || 'auto'}, true);
+				const saved = response.data?.[0];
+				if (String(saved?.hostid) !== String(host.id) || saved?.icon !== icon) throw new Error(this._lkT('Could not save the topology icon.'));
+				host.icon_override = saved.icon === 'auto' ? '' : saved.icon;
+				for (const candidate of this._lkTopo.hosts || []) if (String(candidate.id) === String(host.id)) candidate.icon_override = host.icon_override;
+				for (const topology of this._lkConsole.querySelectorAll('.laka-topology')) this._lkRenderTopology(topology);
+				this._lkOpenHostModal(panel, host);
+			}
+			catch (error) { box.querySelector('[data-icon-error]').textContent = error.message; }
+			finally { button.disabled = false; }
+		});
 	}
 
 	_lkOnEdgeClick(element) {
@@ -4001,7 +4205,12 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 					[this._lkT('Status'), this._lkStatusLabel(link.state === 'up' ? 'up' : link.state === 'down' ? 'down' : 'unknown')],
 					[this._lkT('Speed'), link.speed_bps ? this._lkRate(link.speed_bps) : '—'],
 					[this._lkT('Use'), link.util === null || link.util === undefined ? '—' : `${link.util}%`],
-					[this._lkT('Traffic A (in / out)'), link.traffic || '—']])}</div>
+					[this._lkT(link.ptp ? 'Traffic A (Tx / Rx)' : 'Traffic A (in / out)'), link.traffic || '—'],
+					...(link.ptp ? [
+						[this._lkT('RF signal A / B'), [link.signal_a, link.signal_b].map(v => v === null || v === undefined ? '—' : `${Number(v).toFixed(1)} dBm`).join(' / ')],
+						[this._lkT('Active link'), link.active_link || '—'],
+						[this._lkT('Problems'), (link.alarm_names || []).join(' · ') || '—']
+					] : [])])}</div>
 				${actions ? `<div class="laka-modal-actions">${actions}</div>` : ''}
 			</div>`, true);
 	}
@@ -4055,7 +4264,7 @@ class CWidgetLakaNetworkSwitch extends CWidget {
 		const selectedA = String(link?.a || hosts[0].id);
 		const selectedB = String(link?.b || hosts.find(host => String(host.id) !== selectedA)?.id || '');
 		const options = selected => hosts.map(host => `<option value="${this._lkEsc(host.id)}"${String(host.id) === selected ? ' selected' : ''}>${this._lkEsc(host.name)}</option>`).join('');
-		const types = {uplink: 'Uplink', trunk: 'Trunk', wan: 'WAN', ha: 'HA', fortilink: 'FortiLink', other: this._lkT('Other')};
+		const types = {uplink: 'Uplink', trunk: 'Trunk', wan: 'WAN', ha: 'HA', fortilink: 'FortiLink', ptp: 'PTP', other: this._lkT('Other')};
 		const box = this._lkOpenModal(`${this._lkModalHead(this._lkEsc(link ? this._lkT('Edit link') : this._lkT('Add manual link')), this._lkT('Equipment and interface at each end'))}
 			<div class="laka-modal-body"><div class="laka-form-grid">
 				<div class="laka-field"><label>${this._lkEsc(this._lkT('Equipment A'))}</label><select data-field="host-a">${options(selectedA)}</select></div>

@@ -234,7 +234,42 @@ function build(now) {
     });
   }
 
+
+  // Synthetic access sectors and core routers. No production identifiers or credentials.
+  const SECTOR_GROUP={groupid:'103',name:'Demo/Sectoriales'},MT_GROUP={groupid:'104',name:'Demo/MikroTik'};
+  function iface(h,idx,name,rx,tx,speed=1e9){
+   const label='Interface '+name+': ';
+   for(const [key,v,units,type] of [
+    ['net.if.name[ifName.'+idx+']',name,'',1],['net.if.status[ifOperStatus.'+idx+']',1,'',3],
+    ['net.if.adminstatus[ifAdminStatus.'+idx+']',1,'',3],['net.if.speed[ifHighSpeed.'+idx+']',speed,'bps',3],
+    ['net.if.in[ifHCInOctets.'+idx+']',rx,'bps',0],['net.if.out[ifHCOutOctets.'+idx+']',tx,'bps',0]])add(h,key,label+key,v,{units,type,valuemap:key.includes('Status')?map(IFOPER):undefined});
+  }
+  for(let n=0;n<3;n++){
+   const h=String(10301+n),prefix='sector.airmax.v1.';host(h,['Sector Norte · AP 01','Sector Este · AP 02','Sector Sur · AP 03'][n],'192.0.2.'+(61+n),SECTOR_GROUP,{templateid:'3001',name:'Ubiquiti airMAX Sector by SNMP'},'Sitio de demostración '+(n+1));
+   add(h,'system.hw.model','Model','Rocket Prism 5AC',{type:1});add(h,'system.cpu.util','CPU',28+n*7,{units:'%'});add(h,'vm.memory.util','Memory',46+n*3,{units:'%'});
+   add(h,prefix+'system.uptime','Uptime',1569600+n*10000,{units:'uptime',type:3});add(h,prefix+'system.description','Description','Ubiquiti airOS 8',{type:1});
+   for(const [k,v,u] of [['radio.mode[1]',4,''],['radio.frequencyMhz[1]',5780-n*40,'MHz'],['wireless.channelWidthMhz[1]',40,'MHz'],['wireless.noiseDbm[1]',-95+n,'dBm'],['quality.airtimePct[1]',64+n*9,'%']])add(h,prefix+k,k,v,{units:u});
+   add(h,prefix+'wireless.ssid[1]','SSID','DEMO-SECTOR-'+(n+1),{type:1});iface(h,'9','ath0',38e6+n*4e6,186e6+n*25e6,0);iface(h,'4','eth0',186e6+n*25e6,38e6+n*4e6);
+   for(let c=0;c<24+n*3;c++){
+    const idx='1.2.0.0.0.'+(n+1)+'.'+(c+1),name='Cliente '+String(c+1).padStart(2,'0'),sig=c<2?-82+c:c<5?-73:-54-c%13,age=c===8?900:20;
+    for(const [m,v,u] of [['signalDbm',sig,'dBm'],['noiseDbm',-95,'dBm'],['ccqPct',c<2?64:94,'%'],['txCapacityMbps',150,'Mbps'],['rxCapacityMbps',135,'Mbps'],['distanceM',900+c*45,'m']])add(h,prefix+'client.'+m+'['+idx+']',name+': '+m,v,{units:u,age});
+   }
+  }
+  for(let n=0;n<2;n++){
+   const h=String(10401+n);host(h,['Router Core · Centro','Router Distribución · Norte'][n],'192.0.2.'+(81+n),MT_GROUP,{templateid:'4001',name:'MikroTik by SNMP'},'Sitio de demostración');
+   add(h,'system.hw.model','Model','CCR2116-12G-4S+',{type:1});add(h,'system.sw.os','Software','RouterOS 7',{type:1});add(h,'system.cpu.util','CPU',24+n*12,{units:'%'});add(h,'vm.memory.util','Memory',38+n*7,{units:'%'});add(h,'system.uptime','Uptime',86400*27,{units:'uptime'});add(h,'icmpping','ICMP',1);add(h,'icmppingsec','Latency',.002,{units:'s'});add(h,'icmppingloss','Loss',0,{units:'%'});
+   for(let i=1;i<=6;i++){
+    iface(h,String(i),i<5?'ether'+i:'sfp-sfpplus'+(i-4),(i<5?15:780)*1e6,(i<5?4:160)*1e6,i<5?1e9:10e9);
+    for(const [m,v,u] of [['rx.total',i===2?219:0,''],['tx.total',0,''],['rx.rate',i===2?1.2:0,'errors/s'],['tx.rate',0,'errors/s']])add(h,'laka.fcs.'+m+'['+i+']','FCS '+i+' '+m,v,{units:u});
+    if(i>=5){add(h,'laka.optic.rx['+i+']','Optical Rx '+i,-8-i,{units:'dBm'});add(h,'laka.optic.tx['+i+']','Optical Tx '+i,-2,{units:'dBm'});}
+   }
+   add(h,'laka.bgp.peer.count','BGP peer count',2);
+   for(let i=1;i<=2;i++){const ip='192.0.2.'+(150+i);add(h,'laka.bgp.state['+ip+']','BGP state',i===2&&n===1?3:6);add(h,'laka.bgp.uptime['+ip+']','BGP established time',120000,{units:'s'});add(h,'laka.bgp.name['+ip+']','BGP name',i===1?'Tránsito principal · Demo':'Respaldo · Demo',{type:1});}
+  }
+
   const widgets = [
+    {id:'sector',name:'Sectoriales',fields:{groupids:[SECTOR_GROUP.groupid],language:2,initial_view:0}},
+    {id:'mikrotik',name:'MikroTik',fields:{groupids:[MT_GROUP.groupid],language:2,initial_view:0}},
     {id: 'olt', name: 'OLT', fields: {groupids: [OLT_GROUP.groupid], language: 2, initial_view: 0}},
     {id: 'radio', name: 'Radioenlaces', fields: {groupids: [RADIO_GROUP.groupid], language: 2, initial_view: 1}}
   ];
