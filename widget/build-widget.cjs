@@ -34,7 +34,7 @@ for (const i of fake.items) {
 }
 const events = fake.problems.map(p => {
   const t = fake.triggers.find(x => x.triggerid === p.objectid);
-  return [t.hosts[0].hostid, Number(p.clock), Number(p.severity), p.name];
+  return [t.hosts[0].hostid, Number(p.clock) + now - fake.now, Number(p.severity), p.name];
 });
 const widgets = {};
 for (const w of fake.widgets) widgets[w.id] = {name: rendered[w.id].name, body: rendered[w.id].body, fields: w.fields, details: rendered[w.id].details};

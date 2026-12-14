@@ -247,12 +247,14 @@ function build(now) {
   for(let n=0;n<3;n++){
    const h=String(10301+n),prefix='sector.airmax.v1.';host(h,['Sector Norte · AP 01','Sector Este · AP 02','Sector Sur · AP 03'][n],'192.0.2.'+(61+n),SECTOR_GROUP,{templateid:'3001',name:'Ubiquiti airMAX Sector by SNMP'},'Sitio de demostración '+(n+1));
    add(h,'system.hw.model','Model','Rocket Prism 5AC',{type:1});add(h,'system.cpu.util','CPU',28+n*7,{units:'%'});add(h,'vm.memory.util','Memory',46+n*3,{units:'%'});
+   add(h,'icmpping','ICMP availability',1);add(h,'icmppingsec','AP latency',.0032+n*.0004,{units:'s'});add(h,'icmppingloss','ICMP loss',0,{units:'%'});
    add(h,prefix+'system.uptime','Uptime',1569600+n*10000,{units:'uptime',type:3});add(h,prefix+'system.description','Description','Ubiquiti airOS 8',{type:1});
    for(const [k,v,u] of [['radio.mode[1]',4,''],['radio.frequencyMhz[1]',5780-n*40,'MHz'],['wireless.channelWidthMhz[1]',40,'MHz'],['wireless.noiseDbm[1]',-95+n,'dBm'],['quality.airtimePct[1]',64+n*9,'%']])add(h,prefix+k,k,v,{units:u});
-   add(h,prefix+'wireless.ssid[1]','SSID','DEMO-SECTOR-'+(n+1),{type:1});iface(h,'9','ath0',38e6+n*4e6,186e6+n*25e6,0);iface(h,'4','eth0',186e6+n*25e6,38e6+n*4e6);
+   add(h,prefix+'wireless.ssid[1]','SSID','DEMO-SECTOR-'+(n+1),{type:1});iface(h,'9','ath0',38e6+n*4e6,186e6+n*25e6,400e6);iface(h,'4','eth0',186e6+n*25e6,38e6+n*4e6);
    for(let c=0;c<24+n*3;c++){
-    const idx='1.2.0.0.0.'+(n+1)+'.'+(c+1),name='Cliente '+String(c+1).padStart(2,'0'),sig=c<2?-82+c:c<5?-73:-54-c%13,age=c===8?900:20;
+    const idx='1.2.0.0.0.'+(n+1)+'.'+(c+1),name='Cliente '+String(c+1).padStart(2,'0'),sig=c<2?-82+c:c<5?-73:-54-c%13,age=20;
     for(const [m,v,u] of [['signalDbm',sig,'dBm'],['noiseDbm',-95,'dBm'],['ccqPct',c<2?64:94,'%'],['txCapacityMbps',150,'Mbps'],['rxCapacityMbps',135,'Mbps'],['distanceM',900+c*45,'m']])add(h,prefix+'client.'+m+'['+idx+']',name+': '+m,v,{units:u,age});
+    for(const [m,v] of [['txRateMbps',c<2?65:130],['rxRateMbps',c<2?58.5:117]])add(h,prefix+'client.'+m+'['+idx+']',name+': '+m,v,{units:'Mbps',age});
    }
   }
   for(let n=0;n<2;n++){

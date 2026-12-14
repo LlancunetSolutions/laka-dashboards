@@ -6,6 +6,19 @@
 
 [$_, $ui, $module, $input, $output] = $argv;
 $fake = json_decode(file_get_contents($input), true, 512, JSON_THROW_ON_ERROR);
+// Rendering may happen long after fixture generation (e.g. on another computer).
+// Preserve each simulated age while anchoring the fixture to the render clock.
+// This affects only the offline demo; production freshness checks are unchanged.
+$offset = time() - (int) $fake['now'];
+foreach ($fake['items'] as &$item) {
+	if ((int) $item['lastclock'] > 0) $item['lastclock'] = (string) ((int) $item['lastclock'] + $offset);
+}
+unset($item);
+foreach ($fake['problems'] as &$problem) {
+	if ((int) $problem['clock'] > 0) $problem['clock'] = (string) ((int) $problem['clock'] + $offset);
+}
+unset($problem);
+$fake['now'] += $offset;
 
 // API simulada: misma interfaz que la de Zabbix (API::Host()->get(...)), con los filtros que usa el widget.
 final class FakeApi {

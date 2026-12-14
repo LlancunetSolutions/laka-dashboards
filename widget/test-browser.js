@@ -14,6 +14,17 @@ window.addEventListener('load',async()=>{
     assert(root.querySelector('.laka-tab-panel[data-tab="summary"]').getBoundingClientRect().height>100,'summary height '+id);
     if(id==='sector'){
      assert(root.classList.contains('laka-sectorial'),'sector summary');
+     for(const pane of wrap.querySelectorAll('.laka-pane')){
+      const device=JSON.parse(pane.querySelector('.laka-device-data').dataset.json);
+      wrap.querySelector('.laka-device[data-hostid="'+device.hostid+'"]').click();
+      await sleep(200);
+      const clients=device.ports.flatMap(p=>p.subscribers||[]);
+      assert(clients.length>0,'sector clients missing');
+      assert(clients.every(c=>c.status==='online'&&c.signal<0&&c.snr>0&&c.ccq!==null&&c.tx_rate>0&&c.rx_rate>0),'sector readings missing or stale');
+      const summary=pane.querySelector('[data-tab="summary"]');
+      assert(!summary.textContent.includes('Sin datos'),'sector summary contains missing readings');
+     }
+     target.click();await sleep(200);
      for(const b of root.querySelectorAll('[data-action="sector-clients"]')){b.click();await sleep(30);assert(root.dataset.activeTab==='subscribers','sector filter');}
      root.querySelector('[data-action="tab"][data-value="summary"]').click();
     }
